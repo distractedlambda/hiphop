@@ -1,3 +1,4 @@
+#!/bin/env -S node --allow-natives-syntax --enable-source-maps --no-warnings --loader @hop/hiphop/lib/hiphop-loader.mjs
 import * as hh from "@hop/hiphop";
 
 //==============================================================================
