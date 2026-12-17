@@ -1,5 +1,6 @@
 #!/bin/env -S node --allow-natives-syntax --enable-source-maps --no-warnings --loader @hop/hiphop/lib/hiphop-loader.mjs
 import * as hh from "@hop/hiphop";
+import { bench, report, paddingL, mergeResults } from "./benchmark.mjs";
 
 //==============================================================================
 const dirOffsets = {
@@ -235,76 +236,94 @@ function stageGame(width, height) {
 }
 
 //==============================================================================
-const width = 9
-const height = 7
+function run(opts) {
+    const width = 9
+    const height = 7
 
-export const mach = new hh.ReactiveMachine(stageGame(width, height))
-mach.outbuf = ""
+    const mkPrgm = () => stageGame(width, height)
 
-function dumpState() {
-    const occupants = []
-    for (let y = 0; y < height; y++) {
-        const row = []
-        for (let x = 0; x < width; x++) {
-            const occupant = mach.signals[`occupant_${x}_${y}`].nowval
-            row.push(occupant)
+    const mkMach = (prgm) => new hh.ReactiveMachine(prgm, opts)
+
+    const run = (mach) => {
+        const dumpState = () => {
+            const occupants = []
+            for (let y = 0; y < height; y++) {
+                const row = []
+                for (let x = 0; x < width; x++) {
+                    const occupant = mach.signals[`occupant_${x}_${y}`].nowval
+                    row.push(occupant)
+                }
+                occupants.push(row)
+            }
+
+            const state = JSON.stringify({
+                valid: mach.signals.valid.now,
+                win: mach.signals.win.nowval ?? null,
+                whoseTurn: mach.signals.whoseTurn.nowval,
+                occupants
+            })
+
+            mach.outbuf += `< ${state}\n`
         }
-        occupants.push(row)
-    }
 
-    const state = JSON.stringify({
-        valid: mach.signals.valid.now,
-        win: mach.signals.win.nowval ?? null,
-        whoseTurn: mach.signals.whoseTurn.nowval,
-        occupants
-    })
+        const endTurn = () => {
+            mach.outbuf += `> endTurn()\n`
+            mach.react({ command: `endTurn` })
+            dumpState()
+        }
 
-    mach.outbuf += `< ${state}\n`
-}
+        const place = (x, y) => {
+            mach.outbuf += `> place(${x}, ${y})\n`
+            mach.react({ command: `place_${x}_${y}` })
+            dumpState()
+        }
 
-function endTurn() {
-    mach.outbuf += `> endTurn()\n`
-    mach.react({ command: `endTurn` })
-    dumpState()
-}
+        const jump = (...dirs) => {
+            mach.outbuf += `> jump(${dirs.join(", ")})\n`
+            for (let dir of dirs) {
+                mach.react({ command: `jump_${dir}` })
+                dumpState()
+            }
+            endTurn()
+        }
 
-function place(x, y) {
-    mach.outbuf += `> place(${x}, ${y})\n`
-    mach.react({ command: `place_${x}_${y}` })
-    dumpState()
-}
+        mach.outbuf = ""
 
-function jump(...dirs) {
-    mach.outbuf += `> jump(${dirs.join(", ")})\n`
-    for (let dir of dirs) {
-        mach.react({ command: `jump_${dir}` })
+        //==============================================================================
+        // Run the example game from the slides
+        mach.react({ command: "reset" })
         dumpState()
+
+        place(3, 3)
+        place(5, 3)
+        jump("w")
+
+        place(3, 3)
+        place(1, 3)
+        jump("e", "e")
+
+        place(5, 2)
+        place(7, 3)
+        jump("nw")
+
+        place(5, 1)
+        place(3, 2)
+        jump("e")
+
+        place(5, 2)
+        place(7, 2)
+
+        jump("se", "w", "nw", "sw", "w")
     }
-    endTurn()
+
+    process.stdout.write(paddingL(opts.name, 10) + "... ");
+
+    const res = bench(mkPrgm, mkMach, run)
+    console.log(report(res))
+    console.error(JSON.stringify(res))
 }
 
-//==============================================================================
-// Run the example game from the slides
-mach.react({ command: "reset" })
-dumpState()
-
-place(3, 3)
-place(5, 3)
-jump("w")
-
-place(3, 3)
-place(1, 3)
-jump("e", "e")
-
-place(5, 2)
-place(7, 3)
-jump("nw")
-
-place(5, 1)
-place(3, 2)
-jump("e")
-
-place(5, 2)
-place(7, 2)
-
-jump("se", "w", "nw", "sw", "w")
+console.log("phutball...")
+run({ name: "nonative", native: "none" });
+run({ name: "auto", native: "force", "%forceJit": true });
+run({ name: "uncycle", uncycle: true, native: "auto", "%forceJit": true });
