@@ -326,4 +326,4 @@ function run(opts) {
 console.log("phutball...")
 run({ name: "nonative", native: "none" });
 run({ name: "auto", native: "force", "%forceJit": true });
-run({ name: "uncycle", uncycle: true, native: "auto", "%forceJit": true });
+// run({ name: "uncycle", uncycle: true, native: "auto", "%forceJit": true });
