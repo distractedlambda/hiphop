@@ -237,63 +237,65 @@ function stageGame(width, height) {
 
 //==============================================================================
 function run(opts) {
-    const width = 9
-    const height = 7
-
-    const mkPrgm = () => stageGame(width, height)
-
-    const mkMach = (prgm) => new hh.ReactiveMachine(prgm, opts)
-
-    const run = (mach) => {
-        const dumpState = () => {
-            const occupants = []
-            for (let y = 0; y < height; y++) {
-                const row = []
-                for (let x = 0; x < width; x++) {
-                    const occupant = mach.signals[`occupant_${x}_${y}`].nowval
-                    row.push(occupant)
+    const runGame = (width, height, moves) => {
+        const mkPrgm = () => stageGame(width, height)
+        const mkMach = (prgm) => new hh.ReactiveMachine(prgm, opts)
+        const run = (mach) => {
+            const dumpState = () => {
+                const occupants = []
+                for (let y = 0; y < height; y++) {
+                    const row = []
+                    for (let x = 0; x < width; x++) {
+                        const occupant = mach.signals[`occupant_${x}_${y}`].nowval
+                        row.push(occupant)
+                    }
+                    occupants.push(row)
                 }
-                occupants.push(row)
+
+                const state = JSON.stringify({
+                    valid: mach.signals.valid.now,
+                    win: mach.signals.win.nowval ?? null,
+                    whoseTurn: mach.signals.whoseTurn.nowval,
+                    occupants
+                })
+
+                mach.outbuf += `< ${state}\n`
             }
 
-            const state = JSON.stringify({
-                valid: mach.signals.valid.now,
-                win: mach.signals.win.nowval ?? null,
-                whoseTurn: mach.signals.whoseTurn.nowval,
-                occupants
-            })
-
-            mach.outbuf += `< ${state}\n`
-        }
-
-        const endTurn = () => {
-            mach.outbuf += `> endTurn()\n`
-            mach.react({ command: `endTurn` })
-            dumpState()
-        }
-
-        const place = (x, y) => {
-            mach.outbuf += `> place(${x}, ${y})\n`
-            mach.react({ command: `place_${x}_${y}` })
-            dumpState()
-        }
-
-        const jump = (...dirs) => {
-            mach.outbuf += `> jump(${dirs.join(", ")})\n`
-            for (let dir of dirs) {
-                mach.react({ command: `jump_${dir}` })
+            const endTurn = () => {
+                mach.outbuf += `> endTurn()\n`
+                mach.react({ command: `endTurn` })
                 dumpState()
             }
-            endTurn()
+
+            const place = (x, y) => {
+                mach.outbuf += `> place(${x}, ${y})\n`
+                mach.react({ command: `place_${x}_${y}` })
+                dumpState()
+            }
+
+            const jump = (...dirs) => {
+                mach.outbuf += `> jump(${dirs.join(", ")})\n`
+                for (let dir of dirs) {
+                    mach.react({ command: `jump_${dir}` })
+                    dumpState()
+                }
+                endTurn()
+            }
+
+            mach.outbuf = ""
+            mach.react({ command: "reset" })
+            dumpState()
+
+            moves(place, jump)
         }
 
-        mach.outbuf = ""
+        return bench(mkPrgm, mkMach, run)
+    }
 
-        //==============================================================================
-        // Run the example game from the slides
-        mach.react({ command: "reset" })
-        dumpState()
+    process.stdout.write(paddingL(opts.name, 10) + "... ");
 
+    const slideshow = runGame(9, 7, (place, jump) => {
         place(3, 3)
         place(5, 3)
         jump("w")
@@ -314,11 +316,9 @@ function run(opts) {
         place(7, 2)
 
         jump("se", "w", "nw", "sw", "w")
-    }
+    })
 
-    process.stdout.write(paddingL(opts.name, 10) + "... ");
-
-    const res = bench(mkPrgm, mkMach, run)
+    const res = slideshow // mergeResults(slideshow)
     console.log(report(res))
     console.error(JSON.stringify(res))
 }
